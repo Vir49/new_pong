@@ -1,0 +1,117 @@
+==== font generator terminal ====
+Microsoft Windows [Version 10.0.26200.8875]
+(c) Microsoft Corporation. All rights reserved.
+
+F:\new_proj\new_pong\ponger>python font_generator.py
+Generating: F:\new_proj\new_pong\ponger\FONT_PKG.vhd
+Font loaded
+Characters: 81
+Render size: 64
+Header ready
+
+-----------------------------
+Starting font compilation
+-----------------------------
+
+
+Generating FONT_PKG.vhd
+
+Generating 'A' 0
+Generating 'B' 1
+Generating 'C' 2
+Generating 'D' 3
+Generating 'E' 4
+Generating 'F' 5
+Generating 'G' 6
+Generating 'H' 7
+Generating 'I' 8
+Generating 'J' 9
+Generating 'K' 10
+Generating 'L' 11
+Generating 'M' 12
+Generating 'N' 13
+Generating 'O' 14
+Generating 'P' 15
+Generating 'Q' 16
+Generating 'R' 17
+Generating 'S' 18
+Generating 'T' 19
+Generating 'U' 20
+Generating 'V' 21
+Generating 'W' 22
+Generating 'X' 23
+Generating 'Y' 24
+Generating 'Z' 25
+Generating 'a' 26
+Generating 'b' 27
+Generating 'c' 28
+Generating 'd' 29
+Generating 'e' 30
+Generating 'f' 31
+Generating 'g' 32
+Generating 'h' 33
+Generating 'i' 34
+Generating 'j' 35
+Generating 'k' 36
+Generating 'l' 37
+Generating 'm' 38
+Generating 'n' 39
+Generating 'o' 40
+Generating 'p' 41
+Generating 'q' 42
+Generating 'r' 43
+Generating 's' 44
+Generating 't' 45
+Generating 'u' 46
+Generating 'v' 47
+Generating 'w' 48
+Generating 'x' 49
+Generating 'y' 50
+Generating 'z' 51
+Generating '0' 52
+Generating '1' 53
+Generating '2' 54
+Generating '3' 55
+Generating '4' 56
+Generating '5' 57
+Generating '6' 58
+Generating '7' 59
+Generating '8' 60
+Generating '9' 61
+Generating ' ' 62
+Generating '!' 63
+Generating '?' 64
+Generating '.' 65
+Generating ',' 66
+Generating ':' 67
+Generating ';' 68
+Generating '+' 69
+Generating '-' 70
+Generating '=' 71
+Generating '_' 72
+Generating '/' 73
+Generating '\\' 74
+Generating '(' 75
+Generating ')' 76
+Generating '[' 77
+Generating ']' 78
+Generating '<' 79
+Generating '>' 80
+
+-----------------------------
+FONT GENERATION COMPLETE
+-----------------------------
+
+File:
+F:\new_proj\new_pong\ponger\FONT_PKG.vhd
+
+Characters:
+81
+
+Height:
+64
+
+Format:
+4 spans per scanline
+
+F:\new_proj\new_pong\ponger>

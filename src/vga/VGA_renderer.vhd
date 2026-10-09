@@ -18,6 +18,7 @@ port(
     mode_cursor           : in integer range 0 to 4;
     mode_selection        : in integer range 0 to 1;
     multiplayer_selection : in integer range 0 to 1;
+    computer_difficulty    : in integer range 0 to 2;
 
     player1_score : in integer range 0 to 10;
     player2_score : in integer range 0 to 10;
@@ -71,6 +72,7 @@ architecture Behavioral of VGA_Renderer is
     signal mode_cursor_draw           : integer range 0 to 4 := 0;
     signal mode_selection_draw        : integer range 0 to 1 := 0;
     signal multiplayer_selection_draw : integer range 0 to 1 := 1;
+    signal computer_difficulty_draw    : integer range 0 to 2 := 0;
     signal player1_score_draw : integer range 0 to 10 := 0;
     signal player2_score_draw : integer range 0 to 10 := 0;
 
@@ -79,22 +81,22 @@ architecture Behavioral of VGA_Renderer is
     signal sel_valid_c  : std_logic := '0';
     signal sel_manual_c : std_logic := '0';
     signal sel_go_c     : std_logic := '0';
-    signal sel_paused_c : std_logic := '0';
     signal sel_dim_c    : std_logic := '0';
+	 signal sel_paused_c : std_logic := '0';
     signal sel_idx_c    : integer range 0 to 81 := IDX_SPACE;
     signal sel_x_c      : integer range 0 to 1919 := 0;
     signal sel_y_c      : integer range 0 to 1079 := 0;
-    signal sel_scale_c  : integer range 1 to 10 := 1;
+    signal sel_scale_c  : integer range 0 to 10 := 1;
 
     signal sel_valid_r  : std_logic := '0';
     signal sel_manual_r : std_logic := '0';
     signal sel_go_r     : std_logic := '0';
-    signal sel_paused_r : std_logic := '0';
     signal sel_dim_r    : std_logic := '0';
+	 signal sel_paused_r : std_logic := '0';
     signal sel_idx_r    : integer range 0 to 81 := IDX_SPACE;
     signal sel_x_r      : integer range 0 to 1919 := 0;
     signal sel_y_r      : integer range 0 to 1079 := 0;
-    signal sel_scale_r  : integer range 1 to 10 := 1;
+    signal sel_scale_r  : integer range 0 to 10 := 1;
     signal sel_px_r     : integer range 0 to 1919 := 0;
     signal sel_py_r     : integer range 0 to 1079 := 0;
 
@@ -230,6 +232,8 @@ architecture Behavioral of VGA_Renderer is
         case S is
             when 1 =>
                 return N;
+            when 2 =>
+                return N / 2;
             when 3 =>
                 U := to_unsigned(N * 683, 20);
                 return to_integer(shift_right(U, 11));
@@ -339,6 +343,53 @@ architecture Behavioral of VGA_Renderer is
 
     type INT_CODE_ARRAY is array (natural range <>) of integer;
 
+    procedure DRAW_DIM_FONT_PIXEL(
+        constant IDX     : in integer;
+        constant START_X : in integer;
+        constant START_Y : in integer;
+        constant PX      : in integer;
+        constant PY      : in integer;
+        variable HIT     : inout std_logic
+    ) is
+    begin
+        if HIT = '0' then
+            sel_idx_c   <= IDX;
+            sel_x_c     <= START_X;
+            sel_y_c     <= START_Y;
+            sel_scale_c <= 1;
+            sel_valid_c <= '1';
+            sel_dim_c   <= '1';
+            HIT         := '1';
+        end if;
+    end procedure;
+
+    procedure DRAW_CODE_TEXT_DIMMED(
+        constant CODES    : in INT_CODE_ARRAY;
+        constant START_X  : in integer;
+        constant START_Y  : in integer;
+        constant SPACING  : in integer;
+        constant PX       : in integer;
+        constant PY       : in integer;
+        variable HIT      : inout std_logic
+    ) is
+        variable I      : integer;
+        variable CHAR_X : integer;
+    begin
+        if HIT = '0' then
+            for I in CODES'range loop
+                CHAR_X := START_X + (I - CODES'low) * SPACING;
+                if PX >= CHAR_X and PX < CHAR_X + 56 and
+                   PY >= START_Y and PY < START_Y + 64 then
+                    if CODES(I) /= IDX_SPACE then
+                        DRAW_DIM_FONT_PIXEL(
+                            CODES(I), CHAR_X, START_Y, PX, PY, HIT
+                        );
+                    end if;
+                end if;
+            end loop;
+        end if;
+    end procedure;
+
     procedure DRAW_CODE_TEXT(
         constant CODES    : in INT_CODE_ARRAY;
         constant START_X  : in integer;
@@ -390,6 +441,7 @@ begin
             mode_cursor_draw      <= 0;
             mode_selection_draw   <= 0;
             multiplayer_selection_draw <= 1;
+            computer_difficulty_draw    <= 0;
             player1_score_draw   <= 0;
             player2_score_draw  <= 0;
         elsif rising_edge(clk) then
@@ -403,6 +455,7 @@ begin
                 mode_cursor_draw      <= mode_cursor;
                 mode_selection_draw   <= mode_selection;
                 multiplayer_selection_draw <= multiplayer_selection;
+                computer_difficulty_draw    <= computer_difficulty;
                 player1_score_draw   <= player1_score;
                 player2_score_draw  <= player2_score;
             end if;
@@ -534,6 +587,7 @@ begin
         mode_cursor_draw,
         mode_selection_draw,
         multiplayer_selection_draw,
+        computer_difficulty_draw,
         player1_score_draw,
         player2_score_draw,
         pixel_x,
@@ -544,8 +598,7 @@ begin
         variable hit_v     : std_logic;
         variable go_v      : std_logic;
         variable manual_v  : std_logic;
-        variable paused_v  : std_logic;
-        variable dim_v     : std_logic;
+		  variable paused_v  : std_logic;
 
         variable idx_v : integer;
         variable x_v   : integer;
@@ -556,8 +609,7 @@ begin
         hit_v := '0';
         go_v  := '0';
         manual_v := '0';
-        paused_v := '0';
-        dim_v     := '0';
+		  paused_v := '0';
 
         sel_valid_c  <= '0';
         sel_idx_c    <= IDX_SPACE;
@@ -566,7 +618,7 @@ begin
         sel_scale_c  <= 1;
         sel_manual_c <= '0';
         sel_go_c     <= '0';
-	        sel_paused_c <= '0';
+		  sel_paused_c <= '0';
         sel_dim_c    <= '0';
 
         idx_v := IDX_SPACE;
@@ -1176,10 +1228,11 @@ begin
                 ------------------------------------------------
                 if mode_page_draw = '1' then
 
-                    -- PONG title
+                    -- GAME MODE is the sole title on this page.
+                    -- Keep it at the top; do not repeat the PONG brand here.
                     DRAW_CODE_TEXT(
-                        (15,14,13,6),
-                        840,
+                        (6,0,12,4,IDX_SPACE,12,14,3,4),
+                        760,
                         80,
                         60,
                         pixel_x,
@@ -1187,132 +1240,117 @@ begin
                         hit_v
                     );
 
-                    -- PONG header underline
-                    if hit_v = '0' and
-                       pixel_x >= 840 and pixel_x < 1076 and
-                       pixel_y >= 156 and pixel_y < 162 then
-                        manual_v := '1';
-                        hit_v    := '1';
-                    end if;
+                    -- MODE PAGE: submenu content shifted left.
 
-                    -- GAME MODE title
-                    DRAW_CODE_TEXT(
-                        (6,0,12,4,IDX_SPACE,12,14,3,4),
-                        692,
-                        220,
-                        60,
-                        pixel_x,
-                        pixel_y,
-                        hit_v
-                    );
-
-                    -- Radio: SINGLE
+                    -- SINGLE
                     if mode_selection_draw = 0 then
                         DRAW_CODE_TEXT(
                             (77,23,78,IDX_SPACE,18,8,13,6,11,4),
-                            600,350,60,pixel_x,pixel_y,hit_v
+                            420,330,54,pixel_x,pixel_y,hit_v
                         );
                     else
                         DRAW_CODE_TEXT(
                             (77,IDX_SPACE,78,IDX_SPACE,18,8,13,6,11,4),
-                            600,350,60,pixel_x,pixel_y,hit_v
+                            420,330,54,pixel_x,pixel_y,hit_v
                         );
                     end if;
 
-                    -- Radio: MULTIPLAYER
+                    -- MULTIPLAYER
                     if mode_selection_draw = 1 then
                         DRAW_CODE_TEXT(
                             (77,23,78,IDX_SPACE,12,20,11,19,8,15,11,0,24,4,17),
-                            600,430,60,pixel_x,pixel_y,hit_v
+                            420,410,54,pixel_x,pixel_y,hit_v
                         );
                     else
                         DRAW_CODE_TEXT(
                             (77,IDX_SPACE,78,IDX_SPACE,12,20,11,19,8,15,11,0,24,4,17),
-                            600,430,60,pixel_x,pixel_y,hit_v
+                            420,410,54,pixel_x,pixel_y,hit_v
                         );
                     end if;
 
-                    -- MULTIPLAYER TYPE heading
-                    DRAW_CODE_TEXT(
-                        (12,20,11,19,8,15,11,0,24,4,17,IDX_SPACE,19,24,15,4),
-                        600,540,60,pixel_x,pixel_y,hit_v
-                    );
-
-                    ------------------------------------------------
-                    -- VS PLAYER / VS COMPUTER
-                    -- Disabled/faded while SINGLE is selected.
-                    ------------------------------------------------
+                    -- MULTIPLAYER TYPE
                     if mode_selection_draw = 0 then
+                        DRAW_CODE_TEXT_DIMMED(
+                            (12,20,11,19,8,15,11,0,24,4,17,IDX_SPACE,19,24,15,4),
+                            420,530,50,pixel_x,pixel_y,hit_v
+                        );
+                    else
+                        DRAW_CODE_TEXT(
+                            (12,20,11,19,8,15,11,0,24,4,17,IDX_SPACE,19,24,15,4),
+                            420,530,50,pixel_x,pixel_y,hit_v
+                        );
+                    end if;
 
-                        -- Disabled VS PLAYER row
-                        if hit_v = '0' and
-                           pixel_x >= 600 and pixel_x < 1380 and
-                           pixel_y >= 630 and pixel_y < 694 then
-                            dim_v := '1';
-                        end if;
+                    -- VS PLAYER: the selected subtype X is drawn inside the
+                    -- dedicated leading brackets, exactly like [X] MULTIPLAYER.
+                    if mode_selection_draw = 0 then
+                        DRAW_CODE_TEXT_DIMMED(
+                            (77,IDX_SPACE,78,IDX_SPACE,21,18,IDX_SPACE,15,11,0,24,4,17),
+                            420,620,60,pixel_x,pixel_y,hit_v
+                        );
+                    elsif multiplayer_selection_draw = 1 then
+                        DRAW_CODE_TEXT(
+                            (77,23,78,IDX_SPACE,21,18,IDX_SPACE,15,11,0,24,4,17),
+                            420,620,60,pixel_x,pixel_y,hit_v
+                        );
+                    else
                         DRAW_CODE_TEXT(
                             (77,IDX_SPACE,78,IDX_SPACE,21,18,IDX_SPACE,15,11,0,24,4,17),
-                            600,630,60,pixel_x,pixel_y,hit_v
+                            420,620,60,pixel_x,pixel_y,hit_v
                         );
-
-                        -- Disabled VS COMPUTER row
-                        if hit_v = '0' and
-                           pixel_x >= 600 and pixel_x < 1500 and
-                           pixel_y >= 710 and pixel_y < 774 then
-                            dim_v := '1';
-                        end if;
-                        DRAW_CODE_TEXT(
-                            (77,IDX_SPACE,78,IDX_SPACE,21,18,IDX_SPACE,2,14,12,15,20,19,4,17),
-                            600,710,60,pixel_x,pixel_y,hit_v
-                        );
-
-                    else
-
-                        if multiplayer_selection_draw = 1 then
-                            DRAW_CODE_TEXT(
-                                (77,23,78,IDX_SPACE,21,18,IDX_SPACE,15,11,0,24,4,17),
-                                600,630,60,pixel_x,pixel_y,hit_v
-                            );
-                        else
-                            DRAW_CODE_TEXT(
-                                (77,IDX_SPACE,78,IDX_SPACE,21,18,IDX_SPACE,15,11,0,24,4,17),
-                                600,630,60,pixel_x,pixel_y,hit_v
-                            );
-                        end if;
-
-                        if hit_v = '0' then
-                            if multiplayer_selection_draw = 0 then
-                                DRAW_CODE_TEXT(
-                                    (77,23,78,IDX_SPACE,21,18,IDX_SPACE,2,14,12,15,20,19,4,17),
-                                    600,710,60,pixel_x,pixel_y,hit_v
-                                );
-                            else
-                                DRAW_CODE_TEXT(
-                                    (77,IDX_SPACE,78,IDX_SPACE,21,18,IDX_SPACE,2,14,12,15,20,19,4,17),
-                                    600,710,60,pixel_x,pixel_y,hit_v
-                                );
-                            end if;
-                        end if;
-
                     end if;
 
-                    -- APPLY button
+                    -- VS COMPUTER: selected marker goes inside the leading
+                    -- brackets. Difficulty is a separate trailing [E]/[M]/[H].
+                    if mode_selection_draw = 0 then
+                        DRAW_CODE_TEXT_DIMMED(
+                            (77,IDX_SPACE,78,IDX_SPACE,21,18,IDX_SPACE,2,14,12,15,20,19,4,17),
+                            420,700,60,pixel_x,pixel_y,hit_v
+                        );
+                    elsif multiplayer_selection_draw = 0 then
+                        DRAW_CODE_TEXT(
+                            (77,23,78,IDX_SPACE,21,18,IDX_SPACE,2,14,12,15,20,19,4,17),
+                            420,700,60,pixel_x,pixel_y,hit_v
+                        );
+                    else
+                        DRAW_CODE_TEXT(
+                            (77,IDX_SPACE,78,IDX_SPACE,21,18,IDX_SPACE,2,14,12,15,20,19,4,17),
+                            420,700,60,pixel_x,pixel_y,hit_v
+                        );
+                    end if;
+
+                    -- VS COMPUTER difficulty is rendered with the same normal
+                    -- glyph size/spacing as [X] and the other menu text.
+                    -- [E] = EASY, [M] = MEDIUM, [H] = HARD.
+                    -- The hint belongs only to the multiplayer subtype page.
+                    if mode_selection_draw = 1 and
+                       (multiplayer_selection_draw = 0 or mode_cursor_draw = 3) then
+                        if computer_difficulty_draw = 0 then
+                            DRAW_CODE_TEXT((77,4,78),1360,700,60,pixel_x,pixel_y,hit_v);
+                        elsif computer_difficulty_draw = 1 then
+                            DRAW_CODE_TEXT((77,12,78),1360,700,60,pixel_x,pixel_y,hit_v);
+                        else
+                            DRAW_CODE_TEXT((77,7,78),1360,700,60,pixel_x,pixel_y,hit_v);
+                        end if;
+                    end if;
+
+                    -- APPLY centred on the 1920-pixel display.
                     DRAW_CODE_TEXT(
                         (77,IDX_SPACE,0,15,15,11,24,IDX_SPACE,78),
-                        690,900,60,pixel_x,pixel_y,hit_v
+                        690,820,60,pixel_x,pixel_y,hit_v
                     );
 
-                    -- Cursor.
+                    -- KEY1 cursor.
                     if mode_cursor_draw = 0 then
-                        DRAW_FONT_PIXEL(80,520,350,pixel_x,pixel_y,hit_v);
+                        DRAW_FONT_PIXEL(80,350,330,pixel_x,pixel_y,hit_v);
                     elsif mode_cursor_draw = 1 then
-                        DRAW_FONT_PIXEL(80,520,430,pixel_x,pixel_y,hit_v);
+                        DRAW_FONT_PIXEL(80,350,410,pixel_x,pixel_y,hit_v);
                     elsif mode_cursor_draw = 2 then
-                        DRAW_FONT_PIXEL(80,520,630,pixel_x,pixel_y,hit_v);
+                        DRAW_FONT_PIXEL(80,350,620,pixel_x,pixel_y,hit_v);
                     elsif mode_cursor_draw = 3 then
-                        DRAW_FONT_PIXEL(80,520,710,pixel_x,pixel_y,hit_v);
+                        DRAW_FONT_PIXEL(80,350,700,pixel_x,pixel_y,hit_v);
                     else
-                        DRAW_FONT_PIXEL(80,610,900,pixel_x,pixel_y,hit_v);
+                        DRAW_FONT_PIXEL(80,620,820,pixel_x,pixel_y,hit_v);
                     end if;
 
                 else
@@ -1386,6 +1424,20 @@ begin
                         80,
                         700,
                         590,
+                        pixel_x,
+                        pixel_y,
+                        hit_v
+                    );
+
+                elsif pixel_y >= 80 and
+                      pixel_y < 144 then
+
+                    -- Main Menu title: PONG GAME.
+                    DRAW_CODE_TEXT(
+                        (15,14,13,6,IDX_SPACE,6,0,12,4),
+                        760,
+                        80,
+                        60,
                         pixel_x,
                         pixel_y,
                         hit_v
@@ -1969,8 +2021,7 @@ begin
             -- COUNTDOWN
 
 
-            elsif animation_enable_draw = '1' and
-                  game_state_draw >= STATE_COUNT3 and
+            elsif game_state_draw >= STATE_COUNT3 and
                   game_state_draw <= STATE_GO then
 
 
@@ -2360,71 +2411,23 @@ begin
 
 					elsif game_state_draw = STATE_PAUSED then
 
-						 ------------------------------------------------
-						 -- PAUSED
-						 --
-						 -- Centered at approximately X = 812
-						 -- Y = 500
-						 ------------------------------------------------
+                        ------------------------------------------------
+                        -- PAUSED branch uses the same text pipeline as the
+                        -- rest of the UI, with explicit character codes.
+                        ------------------------------------------------
+                        DRAW_CODE_TEXT(
+                            (15,0,20,18,4,3),
+                            752,
+                            500,
+                            64,
+                            pixel_x,
+                            pixel_y,
+                            hit_v
+                        );
 
-						 if pixel_y >= 500 and
-							 pixel_y < 564 then
-
-							  if pixel_x >= 812 and pixel_x < 857 then
-
-									idx_v := 15;       -- P
-									x_v   := 812;
-
-							  elsif pixel_x >= 862 and pixel_x < 907 then
-
-									idx_v := 0;        -- A
-									x_v   := 862;
-
-							  elsif pixel_x >= 912 and pixel_x < 957 then
-
-									idx_v := 20;       -- U
-									x_v   := 912;
-
-							  elsif pixel_x >= 962 and pixel_x < 1007 then
-
-									idx_v := 18;       -- S
-									x_v   := 962;
-
-							  elsif pixel_x >= 1012 and pixel_x < 1057 then
-
-									idx_v := 4;        -- E
-									x_v   := 1012;
-
-							  elsif pixel_x >= 1062 and pixel_x < 1107 then
-
-									idx_v := 3;        -- D
-									x_v   := 1062;
-
-							  else
-
-									idx_v := IDX_SPACE;
-
-							  end if;
-
-
-							  if idx_v /= IDX_SPACE then
-
-									DRAW_FONT_PIXEL(
-										 idx_v,
-										 x_v,
-										 500,
-										 pixel_x,
-										 pixel_y,
-										 hit_v
-									);
-
-							  end if;
-
-						 end if;
-					
-					if hit_v = '1' then
-						  paused_v := '1';
-					 end if;
+                        if hit_v = '1' then
+                            paused_v := '1';
+                        end if;
 
             end if;
 
@@ -2438,8 +2441,7 @@ begin
         sel_valid_c  <= hit_v;
         sel_manual_c <= manual_v;
         sel_go_c     <= go_v;
-        sel_paused_c <= paused_v;
-        sel_dim_c    <= dim_v;
+		  sel_paused_c <= paused_v;
 
     end process;
 
@@ -2542,11 +2544,11 @@ begin
     else '0';
 
 
-
     dim_text_hit <=
         '1' when sel_dim_r = '1' and
                    ((sel_manual_r = '1') or
                     (font_valid_r = '1' and font_row_r(font_bit_r) = '1'))
         else '0';
+
 
 end architecture Behavioral;

@@ -180,6 +180,7 @@ set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to FPGA_I2C_SCLK
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to FPGA_I2C_SDAT
 
 
+
 # -------------------------------------------------------------------------- #
 # PROJECT SOURCE FILES
 # -------------------------------------------------------------------------- #
@@ -243,6 +244,7 @@ set_global_assignment -name VHDL_FILE src/vga/VGA_OUTPUT.vhd
 set_global_assignment -name VHDL_FILE src/top/pong_top.vhd
 set_global_assignment -name VHDL_FILE src/game/Game_Engine.vhd
 set_global_assignment -name VHDL_FILE src/game/Menu_ctrl.vhd
+set_global_assignment -name VHDL_FILE src/game/BOT_CONTROLLER.vhd
 set_global_assignment -name VHDL_FILE src/game/SCORING_SYSTEM.vhd
 set_global_assignment -name VHDL_FILE src/game/AUDIO_EVENT_CONTROLLER.vhd
 set_global_assignment -name VHDL_FILE src/game/BALL_CONTROLLER.vhd

@@ -15,7 +15,8 @@ port(
     VGA_HS     : out std_logic;
     VGA_VS     : out std_logic;
 
-    frame_tick : out std_logic
+    frame_tick  : out std_logic;
+    frame_toggle : out std_logic
 );
 end entity VGA_Controller;
 
@@ -57,7 +58,8 @@ architecture Behavioral of VGA_Controller is
     -- FRAME TICK
     ------------------------------------------------------------
 
-    signal frame_tick_int : std_logic := '0';
+    signal frame_tick_int   : std_logic := '0';
+    signal frame_toggle_int : std_logic := '0';
 
 
     ------------------------------------------------------------
@@ -103,6 +105,10 @@ begin
         if rising_edge(clk) then
 
             frame_tick_int <= '0';
+
+            if h_counter = 0 and v_counter = 0 then
+                frame_toggle_int <= not frame_toggle_int;
+            end if;
 
 
             --------------------------------------------------------
@@ -195,7 +201,8 @@ begin
     VGA_HS <= h_syn;
     VGA_VS <= v_syn;
 
-    frame_tick <= frame_tick_int;
+    frame_tick  <= frame_tick_int;
+    frame_toggle <= frame_toggle_int;
 
 
 end architecture Behavioral;

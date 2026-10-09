@@ -39,7 +39,8 @@ port(
     mode_page             : out std_logic;
     mode_cursor           : out integer range 0 to 4;
     mode_selection        : out integer range 0 to 1;
-    multiplayer_selection : out integer range 0 to 1
+    multiplayer_selection : out integer range 0 to 1;
+    computer_difficulty    : out integer range 0 to 2
 );
 end entity;
 
@@ -48,11 +49,11 @@ architecture Behavioral of Game_Engine is
     ------------------------------------------------------------
     -- MENU
     ------------------------------------------------------------
-    signal menu_ready           : std_logic;
-    signal key0_active          : std_logic;
-    signal menu_sel_int         : integer range 0 to 4;
-    signal start_selected       : std_logic;
-    signal sound_enable_int     : std_logic;
+    signal menu_ready       : std_logic;
+    signal key0_active      : std_logic;
+    signal menu_sel_int     : integer range 0 to 4;
+    signal start_selected   : std_logic;
+    signal sound_enable_int : std_logic;
     signal animation_enable_int : std_logic;
 
     signal game_mode_int             : integer range 0 to 2;
@@ -60,6 +61,14 @@ architecture Behavioral of Game_Engine is
     signal mode_cursor_int           : integer range 0 to 4;
     signal mode_selection_int        : integer range 0 to 1;
     signal multiplayer_selection_int : integer range 0 to 1;
+    signal computer_difficulty_int    : integer range 0 to 2;
+    signal computer_enable_int        : std_logic;
+    signal bot_right_int              : std_logic;
+    signal bot_left_int               : std_logic;
+    signal bot_step_int               : integer range 1 to 10 := 4;
+    signal previous_game_mode          : integer range 0 to 2 := 0;
+    signal mode_change_pulse           : std_logic := '0';
+    signal round_reset_paddles          : std_logic;
 
     ------------------------------------------------------------
     -- STATE CONTROLLER
@@ -77,85 +86,109 @@ architecture Behavioral of Game_Engine is
     ------------------------------------------------------------
     -- INPUT CONTROLLER
     ------------------------------------------------------------
-    signal sw_sync       : std_logic_vector(4 downto 0);
-    signal p1_last_dir   : std_logic;
-    signal p2_last_dir   : std_logic;
-    signal any_new_press : std_logic;
-    signal p1_right      : std_logic;
-    signal p1_left       : std_logic;
-    signal p2_right      : std_logic;
-    signal p2_left       : std_logic;
-    signal pause_switch  : std_logic;
+    signal sw_sync          : std_logic_vector(4 downto 0);
+    signal p1_last_dir      : std_logic;
+    signal p2_last_dir      : std_logic;
+    signal any_new_press    : std_logic;
+    signal p1_right         : std_logic;
+    signal p1_left          : std_logic;
+    signal p2_right         : std_logic;
+    signal p2_left          : std_logic;
+    signal pause_switch     : std_logic;
 
     ------------------------------------------------------------
     -- GAME DATA
     ------------------------------------------------------------
-    signal ball_x_int    : integer range 0 to 1920;
-    signal ball_y_int    : integer range 0 to 1080;
-    signal paddle_x_int  : integer range 0 to 1920;
-    signal paddle2_x_int : integer range 0 to 1920;
+    signal ball_x_int       : integer range 0 to 1920;
+    signal ball_y_int       : integer range 0 to 1080;
+    signal paddle_x_int     : integer range 0 to 1920;
+    signal paddle2_x_int    : integer range 0 to 1920;
 
-    ------------------------------------------------------------
-    -- SINGLE PLAYER DATA
-    ------------------------------------------------------------
-    signal single_ball_x_int  : integer range 0 to 1920;
-    signal single_ball_y_int  : integer range 0 to 1080;
-    signal single_bounce_int  : std_logic;
-    signal single_wall_int    : std_logic;
+    signal single_ball_x_int : integer range 0 to 1920;
+    signal single_ball_y_int : integer range 0 to 1080;
+    signal single_bounce_int : std_logic;
+    signal single_wall_int   : std_logic;
     signal single_mode_active : std_logic;
 
-    ------------------------------------------------------------
-    -- PADDLE RESET
-    ------------------------------------------------------------
-    signal paddle_reset_int : std_logic;
+    signal player1_miss     : std_logic;
+    signal player2_miss     : std_logic;
+    signal bounce_event     : std_logic;
+    signal wall_event       : std_logic;
+    signal round_end_event  : std_logic;
 
-    ------------------------------------------------------------
-    -- MULTIPLAYER BALL EVENTS
-    ------------------------------------------------------------
-    signal player1_miss    : std_logic;
-    signal player2_miss    : std_logic;
-    signal bounce_event    : std_logic;
-    signal wall_event      : std_logic;
-    signal round_end_event : std_logic;
-
-    ------------------------------------------------------------
-    -- SCORING GATING
-    -- No score/game-over contribution from SINGLE mode.
-    ------------------------------------------------------------
+    -- These are the events/signals actually presented to the scoring FSM.
+    -- SINGLE mode deliberately supplies no misses/game-over.
     signal score_player1_miss : std_logic;
     signal score_player2_miss : std_logic;
     signal score_game_over    : std_logic;
-    signal score_round_end    : std_logic;
+    signal score_round_end   : std_logic;
 
-    ------------------------------------------------------------
-    -- AUDIO EVENTS
-    ------------------------------------------------------------
+    -- Mode-selected audio events.  SINGLE still gets bounce/wall/serve
+    -- sounds, while score/game-over remain silent for now.
     signal audio_bounce_event : std_logic;
     signal audio_wall_event   : std_logic;
 
-    ------------------------------------------------------------
-    -- RANDOM
-    ------------------------------------------------------------
-    signal random_reg : std_logic_vector(7 downto 0);
+    signal random_reg       : std_logic_vector(7 downto 0);
 
-    ------------------------------------------------------------
-    -- SCORE DATA
-    ------------------------------------------------------------
-    signal p1_score          : integer range 0 to 10;
-    signal p2_score          : integer range 0 to 10;
-    signal scoring_game_over : std_logic;
-    signal winner_reg        : std_logic_vector(1 downto 0);
+    signal p1_score         : integer range 0 to 10;
+    signal p2_score         : integer range 0 to 10;
+    signal scoring_game_over: std_logic;
+    signal winner_reg       : std_logic_vector(1 downto 0);
 
-    ------------------------------------------------------------
-    -- AUDIO TOGGLE REGISTERS
-    ------------------------------------------------------------
-    signal audio_bounce_int   : std_logic;
-    signal audio_wall_int     : std_logic;
-    signal audio_score_int    : std_logic;
+    signal audio_bounce_int : std_logic;
+    signal audio_wall_int   : std_logic;
+    signal audio_score_int  : std_logic;
     signal audio_gameover_int : std_logic;
-    signal audio_serve_int    : std_logic;
+    signal audio_serve_int  : std_logic;
 
 begin
+
+    ------------------------------------------------------------
+    -- One-cycle pulse when the committed game mode changes.
+    -- START also resets the paddles directly below.
+    ------------------------------------------------------------
+    process(clk)
+    begin
+        if rising_edge(clk) then
+            if reset_n = '0' then
+                previous_game_mode <= 0;
+                mode_change_pulse <= '0';
+            else
+                mode_change_pulse <= '0';
+                if game_mode_int /= previous_game_mode then
+                    previous_game_mode <= game_mode_int;
+                    mode_change_pulse <= '1';
+                end if;
+            end if;
+        end if;
+    end process;
+
+    -- VS COMPUTER is enabled only when GAME MODE is multiplayer and
+    -- VS COMPUTER is the selected multiplayer type.
+    -- Committed game mode: 0 = SINGLE, 1 = VS COMPUTER, 2 = VS PLAYER.
+    -- The staged multiplayer selection is a menu-only value and must not
+    -- disable the bot once VS COMPUTER has been applied.
+    computer_enable_int <= '1' when game_mode_int = 1 else '0';
+    -- The multiplayer BALL_CONTROLLER can produce round_end_event even while
+    -- SINGLE mode is selected. Do not let that unrelated event reset P1's paddle.
+    round_reset_paddles <= round_end_event when game_mode_int /= 0 else '0';
+
+    BOT_I : entity work.BOT_CONTROLLER
+        port map(
+            clk        => clk,
+            reset_n    => reset_n,
+            frame_tick => frame_tick,
+            enable     => computer_enable_int,
+            pause_active => pause_active,
+            reset_bot  => round_end_event or restart_cmd or start_selected or mode_change_pulse,
+            difficulty => computer_difficulty_int,
+            ball_x     => ball_x_int,
+            ball_y     => ball_y_int,
+            paddle2_x  => paddle2_x_int,
+            bot_right  => bot_right_int,
+            bot_left   => bot_left_int,
+            bot_step   => bot_step_int
+        );
 
     ------------------------------------------------------------
     -- MENU CONTROLLER
@@ -180,11 +213,12 @@ begin
             mode_page             => mode_page_int,
             mode_cursor           => mode_cursor_int,
             mode_selection        => mode_selection_int,
-            multiplayer_selection => multiplayer_selection_int
+            multiplayer_selection => multiplayer_selection_int,
+            computer_difficulty    => computer_difficulty_int
         );
 
     ------------------------------------------------------------
-    -- GAME STATE CONTROLLER
+    -- STATE CONTROLLER
     ------------------------------------------------------------
     STATE_CTRL : entity work.GAME_STATE_CONTROLLER
         port map(
@@ -214,13 +248,10 @@ begin
             audio_melody_enable => audio_melody_enable
         );
 
-    ------------------------------------------------------------
-    -- MENU OUTPUT
-    ------------------------------------------------------------
     menu_selection <= menu_sel_int;
 
     ------------------------------------------------------------
-    -- INPUT CONTROLLER
+    -- EXISTING INPUT CONTROLLER
     ------------------------------------------------------------
     INPUT_CTRL : entity work.INPUT_CONTROLLER
         port map(
@@ -242,7 +273,7 @@ begin
         );
 
     ------------------------------------------------------------
-    -- RANDOM GENERATOR
+    -- EXISTING RANDOM GENERATOR
     ------------------------------------------------------------
     RANDOM_GEN : entity work.RANDOM_GENERATOR
         port map(
@@ -252,39 +283,23 @@ begin
         );
 
     ------------------------------------------------------------
-    -- SINGLE PLAYER MODE DETECTION
-    --
-    -- game_mode:
-    -- 0 = SINGLE
-    -- 1 = MULTIPLAYER / VS COMPUTER
-    -- 2 = MULTIPLAYER / VS PLAYER
-    ------------------------------------------------------------
-    single_mode_active <= '1' when game_mode_int = 0 else '0';
-
-    ------------------------------------------------------------
-    -- PADDLE RESET
-    --
-    -- SINGLE:
-    --   Only restart_cmd recentres paddle.
-    --
-    -- MULTIPLAYER:
-    --   Preserve the original reset behaviour.
-    ------------------------------------------------------------
-    paddle_reset_int <= restart_cmd
-                        when game_mode_int = 0 else
-                        (round_end_event or restart_cmd);
-
-    ------------------------------------------------------------
-    -- PADDLE CONTROLLER
+    -- EXISTING PADDLE CONTROLLER
+    -- P1 remains the single-player paddle. P2 is retained for
+    -- the existing multiplayer modes and hidden by VGA in SINGLE.
     ------------------------------------------------------------
     PADDLES : entity work.PADDLE_CONTROLLER
         port map(
             clk           => clk,
-            reset_n       => key0_active,
+            reset_n       => reset_n,
             frame_tick    => frame_tick,
             intro_active  => intro_active,
             pause_active  => pause_active,
-            reset_paddles => paddle_reset_int,
+            reset_paddles => round_reset_paddles or restart_cmd or start_selected or mode_change_pulse,
+
+            computer_enable => computer_enable_int,
+            bot_right       => bot_right_int,
+            bot_left        => bot_left_int,
+            bot_step        => bot_step_int,
 
             p1_right      => p1_right,
             p1_left       => p1_left,
@@ -300,9 +315,6 @@ begin
 
     ------------------------------------------------------------
     -- EXISTING MULTIPLAYER BALL CONTROLLER
-    --
-    -- This remains unchanged so the existing working game and
-    -- audio event generation are preserved.
     ------------------------------------------------------------
     BALL_CTRL : entity work.BALL_CONTROLLER
         port map(
@@ -323,20 +335,19 @@ begin
 
             ball_x            => ball_x_int,
             ball_y            => ball_y_int,
-
             player1_miss      => player1_miss,
             player2_miss      => player2_miss,
-
             bounce_event      => bounce_event,
             wall_event        => wall_event,
-
             serve_wait_active => open,
             round_end_event   => round_end_event
         );
 
     ------------------------------------------------------------
-    -- SINGLE PLAYER BALL CONTROLLER
+    -- SINGLE-PLAYER BALL CONTROLLER
     ------------------------------------------------------------
+    single_mode_active <= '1' when game_mode_int = 0 else '0';
+
     SINGLE_BALL_CTRL : entity work.SINGLE_PLAYER_CONTROLLER
         port map(
             clk          => clk,
@@ -352,83 +363,46 @@ begin
 
             ball_x       => single_ball_x_int,
             ball_y       => single_ball_y_int,
-
             bounce_event => single_bounce_int,
             wall_event   => single_wall_int
         );
 
     ------------------------------------------------------------
     -- SCORING / GAME-OVER GATING
-    --
-    -- SINGLE mode has no score/game-over yet.
+    -- No score or GAMEOVER is generated in SINGLE mode.
     ------------------------------------------------------------
-    score_player1_miss <= player1_miss
-                          when game_mode_int /= 0 else
-                          '0';
+    score_player1_miss <= player1_miss when game_mode_int /= 0 else '0';
+    score_player2_miss <= player2_miss when game_mode_int /= 0 else '0';
+    score_round_end    <= round_end_event when game_mode_int /= 0 else '0';
+    score_game_over    <= scoring_game_over when game_mode_int /= 0 else '0';
 
-    score_player2_miss <= player2_miss
-                          when game_mode_int /= 0 else
-                          '0';
-
-    score_round_end <= round_end_event
-                       when game_mode_int /= 0 else
-                       '0';
-
-    score_game_over <= scoring_game_over
-                       when game_mode_int /= 0 else
-                       '0';
-
-    ------------------------------------------------------------
-    -- SCORING SYSTEM
-    ------------------------------------------------------------
     SCORE_SYSTEM : entity work.SCORING_SYSTEM
         port map(
             clk           => clk,
             reset_n       => key0_active,
-
             player1_miss  => score_player1_miss,
             player2_miss  => score_player2_miss,
-
             new_game      => new_game,
-
             player1_score => p1_score,
             player2_score => p2_score,
-
             game_over     => scoring_game_over,
             winner        => winner_reg
         );
 
     ------------------------------------------------------------
-    -- AUDIO EVENT PATH
-    --
-    -- IMPORTANT:
-    -- The original working events remain connected.
-    --
-    -- Multiplayer:
-    --   bounce_event / wall_event
-    --
-    -- Single:
-    --   the single-player collision events are added with OR.
-    --
-    -- score_event remains the ORIGINAL round_end_event.
-    -- gameover_event and serve_event remain ORIGINAL.
+    -- AUDIO EVENT CONTROLLER
+    -- Single-player uses its own bounce/wall events. Score and
+    -- game-over events are suppressed until that functionality is added.
     ------------------------------------------------------------
-    audio_bounce_event <= single_bounce_int
-                          when game_mode_int = 0 else
-                          bounce_event;
-
-    audio_wall_event <= single_wall_int
-                        when game_mode_int = 0 else
-                        wall_event;
+    audio_bounce_event <= single_bounce_int when game_mode_int = 0 else bounce_event;
+    audio_wall_event   <= single_wall_int   when game_mode_int = 0 else wall_event;
 
     AUDIO_CTRL : entity work.AUDIO_EVENT_CONTROLLER
         port map(
             clk                   => clk,
-
             bounce_event          => audio_bounce_event,
             wall_event            => audio_wall_event,
-
-            score_event           => round_end_event,
+            score_event           => score_round_end,
             gameover_event        => gameover_event,
             serve_event           => serve_event,
 
@@ -440,38 +414,17 @@ begin
         );
 
     ------------------------------------------------------------
-    -- BALL OUTPUT SELECTION
-    --
-    -- SINGLE mode:
-    --   use SINGLE_PLAYER_CONTROLLER ball
-    --
-    -- MULTIPLAYER:
-    --   use original BALL_CONTROLLER ball
+    -- OUTPUT WIRING
     ------------------------------------------------------------
-    ball_x <= single_ball_x_int
-              when game_mode_int = 0 else
-              ball_x_int;
-
-    ball_y <= single_ball_y_int
-              when game_mode_int = 0 else
-              ball_y_int;
-
-    ------------------------------------------------------------
-    -- PADDLE OUTPUTS
-    ------------------------------------------------------------
+    ball_x    <= single_ball_x_int when game_mode_int = 0 else ball_x_int;
+    ball_y    <= single_ball_y_int when game_mode_int = 0 else ball_y_int;
     paddle_x  <= paddle_x_int;
     paddle2_x <= paddle2_x_int;
 
-    ------------------------------------------------------------
-    -- SCORE OUTPUTS
-    ------------------------------------------------------------
     player1_score <= p1_score;
     player2_score <= p2_score;
     winner        <= winner_reg;
 
-    ------------------------------------------------------------
-    -- AUDIO OUTPUTS
-    ------------------------------------------------------------
     audio_bounce_toggle   <= audio_bounce_int;
     audio_wall_toggle     <= audio_wall_int;
     audio_score_toggle    <= audio_score_int;
@@ -479,21 +432,17 @@ begin
     audio_serve_toggle    <= audio_serve_int;
 
     ------------------------------------------------------------
-    -- MENU OPTIONS
-    --
-    -- These remain completely independent from game_mode.
-    -- SOUND is controlled only by Menu_ctrl.
+    -- MENU OPTION OUTPUTS.  SOUND/ANIMATION ARE KEPT SEPARATE
+    -- FROM THE NEW GAME-MODE LOGIC.
     ------------------------------------------------------------
     sound_enable     <= sound_enable_int;
     animation_enable <= animation_enable_int;
 
-    ------------------------------------------------------------
-    -- MODE UI OUTPUTS
-    ------------------------------------------------------------
     game_mode             <= game_mode_int;
     mode_page             <= mode_page_int;
     mode_cursor           <= mode_cursor_int;
     mode_selection        <= mode_selection_int;
     multiplayer_selection <= multiplayer_selection_int;
+    computer_difficulty    <= computer_difficulty_int;
 
 end architecture Behavioral;

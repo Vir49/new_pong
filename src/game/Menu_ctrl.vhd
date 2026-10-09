@@ -30,7 +30,8 @@ entity Menu_ctrl is
         mode_page             : out std_logic;
         mode_cursor           : out integer range 0 to 4;
         mode_selection        : out integer range 0 to 1;
-        multiplayer_selection : out integer range 0 to 1
+        multiplayer_selection : out integer range 0 to 1;
+        computer_difficulty    : out integer range 0 to 2
     );
 end entity Menu_ctrl;
 
@@ -56,7 +57,6 @@ architecture rtl of Menu_ctrl is
     signal key2_count : integer range 0 to DEBOUNCE_MAX := 0;
 
     signal select_pulse : std_logic := '0';
-    signal key2_press   : std_logic;
 
     -- Main menu:
     -- 0 = START
@@ -77,6 +77,11 @@ architecture rtl of Menu_ctrl is
     signal mode_selection_reg        : integer range 0 to 1 := 0;
     signal multiplayer_selection_reg : integer range 0 to 1 := 1; -- VS PLAYER
 
+    -- Computer difficulty:
+    -- 0 = EASY, 1 = MEDIUM, 2 = HARD
+    signal computer_difficulty_reg      : integer range 0 to 2 := 0;
+    signal computer_difficulty_page_reg : integer range 0 to 2 := 0;
+
     -- Committed mode.  SINGLE is the safe power-up default.
     signal game_mode_reg : integer range 0 to 2 := 0;
 
@@ -86,9 +91,6 @@ architecture rtl of Menu_ctrl is
     signal animation_enable_reg : std_logic := '1';
 
 begin
-
-    -- One-cycle active-low SELECT pulse from the already debounced KEY2.
-    key2_press <= '1' when (key2_db = '0' and key2_prev = '1') else '0';
 
     process(clk)
     begin
@@ -120,6 +122,8 @@ begin
                 mode_cursor_reg      <= 0;
                 mode_selection_reg   <= 0;
                 multiplayer_selection_reg <= 1;
+                computer_difficulty_reg <= 0;
+                computer_difficulty_page_reg <= 0;
                 game_mode_reg        <= 0;
 
                 sound_enable_reg     <= '1';
@@ -213,8 +217,9 @@ begin
 
                         else
 
-                            -- Mode page skips disabled multiplayer items
-                            -- while SINGLE is selected.
+                            -- KEY1 moves the cursor.
+                            -- In MULTIPLAYER the subtype follows the cursor:
+                            -- VS PLAYER -> VS COMPUTER -> APPLY.
                             if mode_selection_reg = 0 then
 
                                 case mode_cursor_reg is
@@ -227,12 +232,18 @@ begin
                             else
 
                                 case mode_cursor_reg is
-                                    when 0 => mode_cursor_reg <= 1;
-                                    when 1 => mode_cursor_reg <= 2;
-                                    when 2 => mode_cursor_reg <= 3;
-                                    when 3 => mode_cursor_reg <= 4;
-                                    when 4 => mode_cursor_reg <= 0;
-                                    when others => mode_cursor_reg <= 0;
+                                    when 0 =>
+                                        mode_cursor_reg <= 1;
+                                    when 1 =>
+                                        mode_cursor_reg <= 2; -- VS PLAYER row
+                                    when 2 =>
+                                        mode_cursor_reg <= 3; -- VS COMPUTER row
+                                    when 3 =>
+                                        mode_cursor_reg <= 4;
+                                    when 4 =>
+                                        mode_cursor_reg <= 0;
+                                    when others =>
+                                        mode_cursor_reg <= 0;
                                 end case;
 
                             end if;
@@ -245,7 +256,7 @@ begin
                     ------------------------------------------------
                     -- KEY2 = SELECT / ENTER
                     ------------------------------------------------
-                    if key2_press = '1' then
+                    if key2_db = '0' and key2_prev = '1' then
 
                         if mode_page_reg = '0' then
 
@@ -257,20 +268,26 @@ begin
 
                                 when 1 =>
                                     -- Enter dedicated MODE page.
-                                    mode_page_reg   <= '1';
-                                    mode_cursor_reg <= 0;
+                                    mode_page_reg <= '1';
 
-                                    -- Load committed mode into the staged page.
+                                    -- Open on the currently committed choice so
+                                    -- the cursor, X marker, and staged subtype agree.
                                     if game_mode_reg = 0 then
+                                        mode_cursor_reg <= 0; -- SINGLE
                                         mode_selection_reg <= 0;
                                         multiplayer_selection_reg <= 1;
                                     elsif game_mode_reg = 1 then
+                                        mode_cursor_reg <= 3; -- VS COMPUTER
                                         mode_selection_reg <= 1;
                                         multiplayer_selection_reg <= 0;
                                     else
+                                        mode_cursor_reg <= 2; -- VS PLAYER
                                         mode_selection_reg <= 1;
                                         multiplayer_selection_reg <= 1;
                                     end if;
+
+                                    -- Stage the last committed AI difficulty.
+                                    computer_difficulty_page_reg <= computer_difficulty_reg;
 
                                 when 2 =>
                                     -- SOUND toggle.  Original behaviour preserved.
@@ -290,35 +307,49 @@ begin
                             case mode_cursor_reg is
 
                                 when 0 =>
-                                    -- Select SINGLE.
-                                    mode_selection_reg <= 0;
+                                    -- Select SINGLE. Submenu rows remain disabled.
+                                    mode_selection_reg        <= 0;
+                                    multiplayer_selection_reg <= 1;
 
                                 when 1 =>
-                                    -- Select MULTIPLAYER and expose its subtype rows.
+                                    -- Select MULTIPLAYER and expose the subtype rows.
                                     mode_selection_reg        <= 1;
                                     mode_cursor_reg           <= 2;
-                                    multiplayer_selection_reg <= 1; -- default VS PLAYER
+                                    multiplayer_selection_reg <= 1; -- start at VS PLAYER
 
                                 when 2 =>
-                                    -- Select VS PLAYER.
+                                    -- Select VS PLAYER.  The X marker remains on
+                                    -- this row even when KEY1 subsequently moves on.
                                     if mode_selection_reg = 1 then
                                         multiplayer_selection_reg <= 1;
                                     end if;
 
                                 when 3 =>
-                                    -- Select VS COMPUTER.
+                                    -- First ENTER selects VS COMPUTER at EASY when
+                                    -- Player was the previous choice.  Once Computer
+                                    -- is selected, ENTER cycles E -> M -> H -> E.
                                     if mode_selection_reg = 1 then
-                                        multiplayer_selection_reg <= 0;
+                                        if multiplayer_selection_reg = 1 then
+                                            multiplayer_selection_reg <= 0;
+                                            computer_difficulty_reg <= 0;
+                                            computer_difficulty_page_reg <= 0;
+                                        elsif computer_difficulty_reg = 0 then
+                                            computer_difficulty_reg <= 1;
+                                        elsif computer_difficulty_reg = 1 then
+                                            computer_difficulty_reg <= 2;
+                                        else
+                                            computer_difficulty_reg <= 0;
+                                        end if;
                                     end if;
 
                                 when 4 =>
-                                    -- APPLY committed mode and leave the page.
+                                    -- APPLY commits the staged selection.
                                     if mode_selection_reg = 0 then
                                         game_mode_reg <= 0;
                                     elsif multiplayer_selection_reg = 0 then
-                                        game_mode_reg <= 1;
+                                        game_mode_reg <= 1; -- VS COMPUTER
                                     else
-                                        game_mode_reg <= 2;
+                                        game_mode_reg <= 2; -- VS PLAYER
                                     end if;
 
                                     mode_page_reg   <= '0';
@@ -362,6 +393,7 @@ begin
     mode_cursor           <= mode_cursor_reg;
     mode_selection        <= mode_selection_reg;
     multiplayer_selection <= multiplayer_selection_reg;
+    computer_difficulty    <= computer_difficulty_reg;
 
     ------------------------------------------------
     -- START selection only

@@ -17,7 +17,12 @@ port (
 
     aud_bclk      : in  std_logic;
     aud_daclrck   : in  std_logic;
-    aud_dacdat    : out std_logic
+    aud_dacdat    : out std_logic;
+
+    -- Hardware-debug status.
+    debug_codec_ready          : out std_logic;
+    debug_event_synced_toggle  : out std_logic;
+    debug_i2s_active_toggle    : out std_logic
 );
 end entity;
 
@@ -103,6 +108,19 @@ architecture rtl of i2s_tone_generator is
     signal sound_enable_meta : std_logic := '1';
     signal sound_enable_sync : std_logic := '1';
 
+    -- codec_ready is generated in the 18.432 MHz configuration domain.
+    -- It is synchronized here because this process is clocked by the
+    -- codec-generated AUD_BCLK domain.
+    signal codec_ready_meta : std_logic := '0';
+    signal codec_ready_sync : std_logic := '0';
+    signal audio_started    : std_logic := '0';
+
+    -- Debug activity indicators in the AUD_BCLK domain.
+    signal debug_event_synced_tgl : std_logic := '0';
+    signal debug_event_seen       : std_logic_vector(4 downto 0) := (others => '0');
+    signal debug_i2s_active_tgl   : std_logic := '0';
+    signal debug_i2s_count        : unsigned(11 downto 0) := (others => '0');
+
 
     --------------------------------------------------------------------
     -- ACTIVE SOUND EFFECT
@@ -178,6 +196,15 @@ begin
             sound_enable_meta <= '1';
             sound_enable_sync <= '1';
 
+            codec_ready_meta <= '0';
+            codec_ready_sync <= '0';
+            audio_started    <= '0';
+
+            debug_event_synced_tgl <= '0';
+            debug_event_seen       <= (others => '0');
+            debug_i2s_active_tgl   <= '0';
+            debug_i2s_count        <= (others => '0');
+
             fx_type  <= 0;
             fx_left  <= 0;
             fx_phase <= (others => '0');
@@ -207,12 +234,59 @@ begin
             sound_enable_meta <= sound_enable;
             sound_enable_sync <= sound_enable_meta;
 
+            codec_ready_meta <= codec_ready;
+            codec_ready_sync <= codec_ready_meta;
+
+            -- AUD_BCLK itself is the proof that the codec is producing the
+            -- serial clock. Toggle a heartbeat periodically while the
+            -- codec is accepted as ready.
+            if codec_ready_sync = '1' then
+                if debug_i2s_count = to_unsigned(4095, 12) then
+                    debug_i2s_count      <= (others => '0');
+                    debug_i2s_active_tgl <= not debug_i2s_active_tgl;
+                else
+                    debug_i2s_count <= debug_i2s_count + 1;
+                end if;
+            else
+                debug_i2s_count <= (others => '0');
+            end if;
+
 
             ----------------------------------------------------------------
-            -- CODEC NOT READY
+            -- DEBUG: detect an event as soon as it reaches the BCLK domain.
+            -- This is independent of SOUND ENABLE and playback priority.
             ----------------------------------------------------------------
 
-            if codec_ready = '0' then
+            if codec_ready_sync = '1' and audio_started = '1' then
+                if bounce_sync /= debug_event_seen(0) or
+                   wall_sync   /= debug_event_seen(1) or
+                   score_sync  /= debug_event_seen(2) or
+                   gameover_sync /= debug_event_seen(3) or
+                   serve_sync  /= debug_event_seen(4) then
+                    debug_event_synced_tgl <= not debug_event_synced_tgl;
+                end if;
+
+                debug_event_seen(0) <= bounce_sync;
+                debug_event_seen(1) <= wall_sync;
+                debug_event_seen(2) <= score_sync;
+                debug_event_seen(3) <= gameover_sync;
+                debug_event_seen(4) <= serve_sync;
+            else
+                debug_event_seen(0) <= bounce_sync;
+                debug_event_seen(1) <= wall_sync;
+                debug_event_seen(2) <= score_sync;
+                debug_event_seen(3) <= gameover_sync;
+                debug_event_seen(4) <= serve_sync;
+            end if;
+
+
+            ----------------------------------------------------------------
+            -- CODEC NOT READY / AUDIO STARTUP
+            ----------------------------------------------------------------
+
+            if codec_ready_sync = '0' then
+
+                audio_started <= '0';
 
                 request_bit <= '0';
                 bit_index   <= 0;
@@ -230,6 +304,22 @@ begin
                 gameover_seen <= gameover_sync;
                 serve_seen    <= serve_sync;
 
+
+            elsif audio_started = '0' then
+                -- First synchronized codec-ready cycle: establish the
+                -- current toggle baseline so events generated during codec
+                -- configuration are not replayed as fresh sounds.
+                audio_started <= '1';
+
+                bounce_seen   <= bounce_sync;
+                wall_seen     <= wall_sync;
+                score_seen    <= score_sync;
+                gameover_seen <= gameover_sync;
+                serve_seen    <= serve_sync;
+
+                request_bit <= '0';
+                bit_to_dac  <= '0';
+                shift_data  <= (others => '0');
 
             else
 
@@ -617,5 +707,9 @@ begin
     --------------------------------------------------------------------
 
     aud_dacdat <= bit_to_dac;
+
+    debug_codec_ready         <= codec_ready_sync;
+    debug_event_synced_toggle <= debug_event_synced_tgl;
+    debug_i2s_active_toggle   <= debug_i2s_active_tgl;
 
 end architecture;

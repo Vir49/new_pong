@@ -1,5 +1,6 @@
 library ieee;
 use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
 
 entity AUDIO_TOP is
 port(
@@ -25,7 +26,16 @@ port(
 
     -- WM8731 I2C
     FPGA_I2C_SCLK : out   std_logic;
-    FPGA_I2C_SDAT : inout std_logic
+    FPGA_I2C_SDAT : inout std_logic;
+
+    -- Debug status exported to PONG_TOP and then synchronized to CLOCK_50.
+    debug_audio_pll_locked     : out std_logic;
+    debug_audio_clk_toggle     : out std_logic;
+    debug_codec_configured     : out std_logic;
+    debug_codec_error          : out std_logic;
+    debug_codec_ready          : out std_logic;
+    debug_event_synced_toggle  : out std_logic;
+    debug_i2s_active_toggle    : out std_logic
 );
 end entity AUDIO_TOP;
 
@@ -37,6 +47,9 @@ architecture Behavioral of AUDIO_TOP is
 
     signal codec_ready : std_logic;
     signal codec_error : std_logic;
+
+    signal debug_audio_clk_tgl : std_logic := '0';
+    signal debug_audio_clk_cnt : unsigned(19 downto 0) := (others => '0');
 
     component audio_pll
     port(
@@ -52,6 +65,8 @@ begin
     --------------------------------------------------------------------
     -- AUDIO PLL
     --------------------------------------------------------------------
+    -- The PLL is reset from the independent CLOCK_50 power-up reset.
+    -- It is deliberately NOT dependent on the 148.4375 MHz VGA PLL.
 
     audio_pll_inst : audio_pll
     port map(
@@ -87,19 +102,17 @@ begin
     --------------------------------------------------------------------
     -- AUDIO SFX / I2S GENERATOR
     --
-    -- Melody is permanently disabled.
+    -- The existing waveform/DDS/SFX algorithm is retained.
+    -- codec_ready is synchronized inside the AUD_BCLK domain.
     --------------------------------------------------------------------
 
     tone_inst : entity work.i2s_tone_generator
     port map(
-        reset_n       => reset_n,
+        reset_n       => reset_n and audio_pll_locked,
         codec_ready   => codec_ready,
 
         melody_enable => '0',
-
-        -- Sound muting is performed in GAME_ENGINE by gating the
-        -- audio event sources.  Keep the I2S generator enabled.
-        sound_enable  => '1',
+        sound_enable  => sound_enable,
 
         bounce_toggle   => bounce_toggle,
         wall_toggle     => wall_toggle,
@@ -109,7 +122,36 @@ begin
 
         aud_bclk    => AUD_BCLK,
         aud_daclrck => AUD_DACLRCK,
-        aud_dacdat  => AUD_DACDAT
+        aud_dacdat  => AUD_DACDAT,
+
+        debug_codec_ready         => debug_codec_ready,
+        debug_event_synced_toggle => debug_event_synced_toggle,
+        debug_i2s_active_toggle   => debug_i2s_active_toggle
     );
+
+
+    --------------------------------------------------------------------
+    -- AUDIO CLOCK HEARTBEAT
+    --------------------------------------------------------------------
+
+    process(audio_clk, reset_n)
+    begin
+        if reset_n = '0' then
+            debug_audio_clk_cnt <= (others => '0');
+            debug_audio_clk_tgl <= '0';
+        elsif rising_edge(audio_clk) then
+            if debug_audio_clk_cnt = to_unsigned(1048575, 20) then
+                debug_audio_clk_cnt <= (others => '0');
+                debug_audio_clk_tgl <= not debug_audio_clk_tgl;
+            else
+                debug_audio_clk_cnt <= debug_audio_clk_cnt + 1;
+            end if;
+        end if;
+    end process;
+
+    debug_audio_pll_locked <= audio_pll_locked;
+    debug_audio_clk_toggle <= debug_audio_clk_tgl;
+    debug_codec_configured <= codec_ready;
+    debug_codec_error      <= codec_error;
 
 end architecture Behavioral;

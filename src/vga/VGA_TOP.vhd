@@ -18,6 +18,7 @@ port(
     mode_cursor           : in integer range 0 to 4;
     mode_selection        : in integer range 0 to 1;
     multiplayer_selection : in integer range 0 to 1;
+    computer_difficulty    : in integer range 0 to 2;
 
     ball_x     : in integer range 0 to 1920;
     ball_y     : in integer range 0 to 1080;
@@ -62,8 +63,8 @@ architecture Behavioral of VGA_TOP is
 
     signal text_hit   : std_logic;
     signal go_hit     : std_logic;
-    signal paused_hit  : std_logic;
-    signal dim_text_hit : std_logic;
+    signal paused_hit : std_logic;
+	 signal dim_text_hit : std_logic;
 
 begin
 
@@ -123,6 +124,7 @@ begin
         mode_cursor           => mode_cursor,
         mode_selection        => mode_selection,
         multiplayer_selection => multiplayer_selection,
+        computer_difficulty    => computer_difficulty,
 
         player1_score => player1_score,
         player2_score => player2_score,
@@ -133,8 +135,8 @@ begin
         display_on => display_on,
         frame_tick => frame_tick_int,
 
-        text_hit   => text_hit,
-        go_hit     => go_hit,
+        text_hit     => text_hit,
+        go_hit       => go_hit,
         paused_hit   => paused_hit,
         dim_text_hit => dim_text_hit
     );
@@ -153,8 +155,8 @@ begin
 
         text_hit   => text_hit,
         go_hit     => go_hit,
-        paused_hit   => paused_hit,
-        dim_text_hit => dim_text_hit,
+        paused_hit => paused_hit,
+		  dim_text_hit => dim_text_hit,
 
         h_sync     => h_sync,
         v_sync     => v_sync,

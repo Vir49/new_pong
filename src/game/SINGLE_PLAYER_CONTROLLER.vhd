@@ -17,7 +17,8 @@ entity SINGLE_PLAYER_CONTROLLER is
         ball_x         : out integer range 0 to 1920;
         ball_y         : out integer range 0 to 1080;
         bounce_event   : out std_logic;
-        wall_event     : out std_logic
+        wall_event     : out std_logic;
+        ball_miss      : out std_logic
     );
 end entity;
 
@@ -52,6 +53,7 @@ begin
             -- One-clock event pulses.
             bounce_event <= '0';
             wall_event   <= '0';
+            ball_miss    <= '0';
 
             --------------------------------------------------------
             -- Reset / pre-game states
@@ -183,6 +185,7 @@ begin
                     -- to centre and send it upward again.
                     ------------------------------------------------
                     if next_y >= BALL_Y_MAX then
+                        ball_miss  <= '1';
                         ball_x_pos <= 960;
                         ball_y_pos <= 500;
                         ball_speed <= 5;

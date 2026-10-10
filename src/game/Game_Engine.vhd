@@ -37,10 +37,14 @@ port(
 
     game_mode             : out integer range 0 to 2;
     mode_page             : out std_logic;
-    mode_cursor           : out integer range 0 to 4;
+    mode_cursor           : out integer range 0 to 5;
     mode_selection        : out integer range 0 to 1;
+    help_page             : out integer range 0 to 3;
+    help_cursor           : out integer range 0 to 1;
     multiplayer_selection : out integer range 0 to 1;
-    computer_difficulty    : out integer range 0 to 2
+    computer_difficulty    : out integer range 0 to 2;
+    ranked_mode            : out std_logic;
+    ranked_selection       : out std_logic
 );
 end entity;
 
@@ -58,10 +62,14 @@ architecture Behavioral of Game_Engine is
 
     signal game_mode_int             : integer range 0 to 2;
     signal mode_page_int             : std_logic;
-    signal mode_cursor_int           : integer range 0 to 4;
+    signal mode_cursor_int           : integer range 0 to 5;
     signal mode_selection_int        : integer range 0 to 1;
+    signal help_page_int             : integer range 0 to 3;
+    signal help_cursor_int           : integer range 0 to 1;
     signal multiplayer_selection_int : integer range 0 to 1;
     signal computer_difficulty_int    : integer range 0 to 2;
+    signal ranked_mode_int            : std_logic;
+    signal ranked_selection_int       : std_logic;
     signal computer_enable_int        : std_logic;
     signal bot_right_int              : std_logic;
     signal bot_left_int               : std_logic;
@@ -108,7 +116,9 @@ architecture Behavioral of Game_Engine is
     signal single_ball_y_int : integer range 0 to 1080;
     signal single_bounce_int : std_logic;
     signal single_wall_int   : std_logic;
+    signal single_miss_int   : std_logic;
     signal single_mode_active : std_logic;
+    signal single_miss_reset_paddles : std_logic;
 
     signal player1_miss     : std_logic;
     signal player2_miss     : std_logic;
@@ -116,17 +126,19 @@ architecture Behavioral of Game_Engine is
     signal wall_event       : std_logic;
     signal round_end_event  : std_logic;
 
-    -- These are the events/signals actually presented to the scoring FSM.
-    -- SINGLE mode deliberately supplies no misses/game-over.
+    -- These events feed the existing scoring FSM only in Ranked mode.
+    -- In Ranked SINGLE, each bottom miss increments its miss counter.
     signal score_player1_miss : std_logic;
     signal score_player2_miss : std_logic;
     signal score_game_over    : std_logic;
     signal score_round_end   : std_logic;
+    signal score_new_game_int : std_logic;
 
     -- Mode-selected audio events.  SINGLE still gets bounce/wall/serve
     -- sounds, while score/game-over remain silent for now.
     signal audio_bounce_event : std_logic;
     signal audio_wall_event   : std_logic;
+    signal audio_score_event  : std_logic;
 
     signal random_reg       : std_logic_vector(7 downto 0);
 
@@ -173,6 +185,9 @@ begin
     -- SINGLE mode is selected. Do not let that unrelated event reset P1's paddle.
     round_reset_paddles <= round_end_event when game_mode_int /= 0 else '0';
 
+    -- In SINGLE mode, return the paddle to centre after every bottom miss.
+    single_miss_reset_paddles <= single_miss_int when game_mode_int = 0 else '0';
+
     BOT_I : entity work.BOT_CONTROLLER
         port map(
             clk        => clk,
@@ -213,8 +228,12 @@ begin
             mode_page             => mode_page_int,
             mode_cursor           => mode_cursor_int,
             mode_selection        => mode_selection_int,
+            help_page             => help_page_int,
+            help_cursor           => help_cursor_int,
             multiplayer_selection => multiplayer_selection_int,
-            computer_difficulty    => computer_difficulty_int
+            computer_difficulty    => computer_difficulty_int,
+            ranked_mode            => ranked_mode_int,
+            ranked_selection       => ranked_selection_int
         );
 
     ------------------------------------------------------------
@@ -290,11 +309,13 @@ begin
     PADDLES : entity work.PADDLE_CONTROLLER
         port map(
             clk           => clk,
-            reset_n       => reset_n,
+            -- Physical KEY0 is active-low. Use the debounced reset/run gate
+            -- here as well so a reset returns both paddles to their starts.
+            reset_n       => key0_active,
             frame_tick    => frame_tick,
             intro_active  => intro_active,
             pause_active  => pause_active,
-            reset_paddles => round_reset_paddles or restart_cmd or start_selected or mode_change_pulse,
+            reset_paddles => round_reset_paddles or restart_cmd or start_selected or mode_change_pulse or single_miss_reset_paddles,
 
             computer_enable => computer_enable_int,
             bot_right       => bot_right_int,
@@ -326,7 +347,7 @@ begin
             pause_switch      => pause_switch,
             center_ball       => center_ball,
             restart_cmd       => restart_cmd,
-            scoring_game_over => scoring_game_over,
+            scoring_game_over => score_game_over,
             launch_ball       => launch_ball,
 
             paddle_x          => paddle_x_int,
@@ -355,7 +376,9 @@ begin
             frame_tick   => frame_tick,
             active       => single_mode_active,
             intro_active => intro_active,
-            pause_active => pause_active,
+            -- Freeze single-player motion as soon as the ranked miss limit
+            -- is reached; the state controller enters GAMEOVER concurrently.
+            pause_active => (pause_active or score_game_over),
             center_ball  => center_ball,
             launch_ball  => launch_ball,
             paddle_x     => paddle_x_int,
@@ -364,17 +387,32 @@ begin
             ball_x       => single_ball_x_int,
             ball_y       => single_ball_y_int,
             bounce_event => single_bounce_int,
-            wall_event   => single_wall_int
+            wall_event   => single_wall_int,
+            ball_miss    => single_miss_int
         );
 
     ------------------------------------------------------------
-    -- SCORING / GAME-OVER GATING
-    -- No score or GAMEOVER is generated in SINGLE mode.
+    -- RANKED / UNRANKED SCORING GATE
+    -- Ranked MP counts either player's miss in the normal score registers.
+    -- Ranked SINGLE routes its miss pulse into the same 0..10 score FSM;
+    -- player2_score then serves as the displayed Ball Missed count.
+    -- Unranked ignores all miss events and cannot enter GAMEOVER.
     ------------------------------------------------------------
-    score_player1_miss <= player1_miss when game_mode_int /= 0 else '0';
-    score_player2_miss <= player2_miss when game_mode_int /= 0 else '0';
-    score_round_end    <= round_end_event when game_mode_int /= 0 else '0';
-    score_game_over    <= scoring_game_over when game_mode_int /= 0 else '0';
+    score_player1_miss <= player1_miss
+        when (ranked_mode_int = '1' and game_mode_int /= 0) else
+        single_miss_int
+        when (ranked_mode_int = '1' and game_mode_int = 0) else
+        '0';
+
+    score_player2_miss <= player2_miss
+        when (ranked_mode_int = '1' and game_mode_int /= 0) else '0';
+
+    -- Preserve the existing multiplayer score/miss sound in both modes;
+    -- only the score registers and GAMEOVER transition are ranked-gated.
+    score_round_end <= round_end_event when game_mode_int /= 0 else '0';
+
+    score_game_over <= scoring_game_over when ranked_mode_int = '1' else '0';
+    score_new_game_int <= new_game or start_selected;
 
     SCORE_SYSTEM : entity work.SCORING_SYSTEM
         port map(
@@ -382,7 +420,7 @@ begin
             reset_n       => key0_active,
             player1_miss  => score_player1_miss,
             player2_miss  => score_player2_miss,
-            new_game      => new_game,
+            new_game      => score_new_game_int,
             player1_score => p1_score,
             player2_score => p2_score,
             game_over     => scoring_game_over,
@@ -391,18 +429,22 @@ begin
 
     ------------------------------------------------------------
     -- AUDIO EVENT CONTROLLER
-    -- Single-player uses its own bounce/wall events. Score and
-    -- game-over events are suppressed until that functionality is added.
+    -- Single-player uses its own bounce/wall events and plays the
+    -- existing score sound whenever the ball is missed.
     ------------------------------------------------------------
     audio_bounce_event <= single_bounce_int when game_mode_int = 0 else bounce_event;
     audio_wall_event   <= single_wall_int   when game_mode_int = 0 else wall_event;
+
+    -- A missed single-player ball triggers the existing score SFX toggle.
+    -- Multiplayer keeps its existing round-end score sound.
+    audio_score_event <= single_miss_int when game_mode_int = 0 else score_round_end;
 
     AUDIO_CTRL : entity work.AUDIO_EVENT_CONTROLLER
         port map(
             clk                   => clk,
             bounce_event          => audio_bounce_event,
             wall_event            => audio_wall_event,
-            score_event           => score_round_end,
+            score_event           => audio_score_event,
             gameover_event        => gameover_event,
             serve_event           => serve_event,
 
@@ -442,7 +484,11 @@ begin
     mode_page             <= mode_page_int;
     mode_cursor           <= mode_cursor_int;
     mode_selection        <= mode_selection_int;
+    help_page             <= help_page_int;
+    help_cursor           <= help_cursor_int;
     multiplayer_selection <= multiplayer_selection_int;
     computer_difficulty    <= computer_difficulty_int;
+    ranked_mode            <= ranked_mode_int;
+    ranked_selection       <= ranked_selection_int;
 
 end architecture Behavioral;

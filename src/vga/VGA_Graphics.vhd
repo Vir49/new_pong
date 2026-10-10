@@ -126,7 +126,6 @@ begin
         variable dy            : integer;
         variable paddle_offset : integer;
 
-        variable y_bits : unsigned(10 downto 0);
 
         variable bg_v  : std_logic;
         variable sc_v  : std_logic;
@@ -134,6 +133,7 @@ begin
         variable bl_v  : std_logic;
         variable bot_v : std_logic;
         variable top_v : std_logic;
+        variable y_bits : unsigned(10 downto 0);
 
     begin
 
@@ -147,7 +147,7 @@ begin
         bl_v  := '0';
         bot_v := '0';
         top_v := '0';
-
+        y_bits := to_unsigned(pixel_y, y_bits'length);
 
         --------------------------------------------------------
         -- ACTIVE DISPLAY AREA
@@ -162,13 +162,10 @@ begin
             bg_v := '1';
 
 
-            ----------------------------------------------------
-            -- SCANLINES
-            ----------------------------------------------------
-
-            y_bits := to_unsigned(pixel_y, 11);
-
-            if y_bits(1 downto 0) = "00" then
+            -- Very subtle scanlines: one row in every 16.  Check the low
+            -- coordinate bits directly so this remains small combinational
+            -- logic rather than a divider/modulo datapath.
+            if y_bits(3 downto 0) = "0000" then
                 sc_v := '1';
             end if;
 

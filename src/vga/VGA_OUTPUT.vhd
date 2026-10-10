@@ -12,8 +12,11 @@ port(
     ball_hit          : in std_logic;
     bottom_paddle_hit : in std_logic;
     top_paddle_hit    : in std_logic;
+    help_accent_hit   : in std_logic;
+    help_muted_hit    : in std_logic;
 
     text_hit     : in std_logic;
+    text_area_hit : in std_logic;
     go_hit       : in std_logic;
     paused_hit   : in std_logic;
     dim_text_hit : in std_logic;
@@ -52,13 +55,17 @@ begin
             VGA_B_reg <= x"00";
 
             if background_hit = '1' then
-                VGA_R_reg <= x"02";
-                VGA_G_reg <= x"08";
-                VGA_B_reg <= x"18";
-                if scanline_hit = '1' then
-                    VGA_R_reg <= x"01";
-                    VGA_G_reg <= x"05";
-                    VGA_B_reg <= x"1C";
+                -- Keep the scanline effect, but reduce its contrast to a
+                -- one-code-value change and skip it throughout each text cell,
+                -- including blank font rows immediately below the visible ink.
+                if scanline_hit = '1' and text_area_hit = '0' then
+                    VGA_R_reg <= x"02";
+                    VGA_G_reg <= x"07";
+                    VGA_B_reg <= x"17";
+                else
+                    VGA_R_reg <= x"02";
+                    VGA_G_reg <= x"08";
+                    VGA_B_reg <= x"18";
                 end if;
             end if;
 
@@ -78,6 +85,20 @@ begin
                 VGA_R_reg <= x"FF";
                 VGA_G_reg <= x"FF";
                 VGA_B_reg <= x"FF";
+            end if;
+
+            -- Help-card details sit above the game background/border but below
+            -- text, so glyphs remain clean and easy to read.
+            if help_muted_hit = '1' then
+                VGA_R_reg <= x"24";
+                VGA_G_reg <= x"4A";
+                VGA_B_reg <= x"69";
+            end if;
+
+            if help_accent_hit = '1' then
+                VGA_R_reg <= x"00";
+                VGA_G_reg <= x"E8";
+                VGA_B_reg <= x"C4";
             end if;
 
             if text_hit = '1' then
